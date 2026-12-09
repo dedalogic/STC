@@ -138,6 +138,26 @@ async function pruebasServidor(){
  process.env.APP_ADMIN_PIN='admin-test';const confirmado=await api('resolver-envio',{id:clave(invoice(6)),existe:true,adminPin:'admin-test'});assert.equal(confirmado.historial.find(x=>x.folio==='6').estado,'Confirmada en Toteat');
  const anterior=storage.get('estado');delete anterior.compras[clave(invoice(1))].httpStatus;storage.set('estado',anterior);
  assert.equal((await api('estado')).historial.find(x=>x.folio==='1').estado,'Revisar envío');
+ // Eliminación administrada, sin llamadas a Toteat ni cambios en inventario.
+ const beforeDelete=calls.length;
+ const borrar=async(n,extra={})=>{const id=clave(invoice(n));const r=(await api('estado')).historial.find(x=>x.id===id);return api('eliminar-compra',{id,estado:r?.estado,fechaRegistro:r?.fechaRegistro,adminPin:'admin-test',...extra});};
+ assert.equal((await borrar(40,{adminPin:'mal'})).status,403);
+ assert.equal((await borrar(40,{fechaRegistro:'antigua'})).status,409);
+ assert.equal((await borrar(40)).status,200);
+ assert.equal((await api('detalle',{id:clave(invoice(40))})).status,404);
+ assert.equal((await registrar(40,{prueba:true,incluida:false,conteoFin:r.conteo.fin},'pm')).registro.estado,'Solo prueba');
+ assert.equal((await borrar(4,{noExiste:true})).status,409);
+ assert.equal((await borrar(6,{noExiste:true})).status,409);
+ assert.equal((await borrar(5)).status,400);
+ assert.equal((await borrar(5,{noExiste:true})).status,200);
+ assert.equal((await api('detalle',{id:clave(invoice(5))})).status,404);
+ assert.equal((await registrar(70,{incluida:true,conteoFin:r.conteo.fin},'pm')).registro.estado,'Pendiente');
+ assert.equal((await borrar(70)).status,400);
+ assert.equal((await borrar(70,{noExiste:true})).status,200);
+ assert.equal(calls.length,beforeDelete);
+ assert.equal(storage.get('estado').eliminaciones.length,3);
+ assert.equal((await api('estado')).conteo.fin,r.conteo.fin);
+ console.log('OK: eliminación de prueba, pendiente y envío no confirmado; PIN, registro obsoleto, protección de confirmadas, nueva simulación y cero llamadas externas.');
  console.log('OK: 13 unidades UN, factores intactos, jarabe L, simulación global/manual/histórica, HTTP 200 no enviado, HTTP 201 enviado y etiquetas UI.');
  console.log('\nOK: tres casos de stock, PIN, modo prueba, validación, duplicados concurrentes, cola al siguiente turno, bloqueo durante conteo, ritmo y fallo ambiguo.');
  }finally{global.fetch=originalFetch}
