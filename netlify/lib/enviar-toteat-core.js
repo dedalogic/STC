@@ -44,13 +44,16 @@ async function enviar(s,save,r){
  delete r.httpStatus;r.estado='Revisar envío';r.error='Envío iniciado; verificar en Toteat antes de repetir';s.ultimoEnvio=Date.now();await save();
  try{
  const base=(process.env.TOTEAT_BASE||'https://api.toteat.com/mw/or/1.0').replace(/\/$/,'');
- console.info('[Compras 3.8.6] POST purchasemovements | folio '+r.folio);
+ console.info('[Compras 3.8.8] POST purchasemovements | folio '+r.folio);
  const res=await fetch(base+'/purchasemovements?'+q,{method:'POST',headers:{'content-type':'application/json; charset=utf-8'},body:JSON.stringify(r.payload),signal:AbortSignal.timeout(12000)});
  s.ultimoEnvio=Date.now();
- r.httpStatus=res.status;console.info('[Compras 3.8.6] folio '+r.folio+' | HTTP '+res.status);
+ r.httpStatus=res.status;console.info('[Compras 3.8.8] folio '+r.folio+' | HTTP '+res.status);
  if(res.status!==201){
-  let body='';try{body=limpiarRespuesta(await res.text())}catch{body='Respuesta no legible'}
-  r.error='Toteat HTTP '+res.status+': '+(body||'Respuesta sin contenido');
+  let body='', lectura='';
+  const tipo=limpiarRespuesta(res.headers?.get?.('content-type')||'no informado');
+  let destino='no informado';try{const u=new URL(res.url);destino=limpiarRespuesta(u.host+' '+u.pathname)}catch{}
+  try{body=limpiarRespuesta(await res.text()).slice(0,300)}catch(e){lectura=limpiarRespuesta(e.message).slice(0,120)}
+  r.error='Toteat HTTP '+res.status+' | Content-Type: '+tipo+' | Redirigida: '+(res.redirected?'sí':'no')+' | Destino: '+destino+' | '+(body|| (lectura?'Error al leer cuerpo: '+lectura:'Respuesta sin contenido'));
   console.warn('[Toteat] folio '+r.folio+' | '+r.error);
   await save();throw Error(r.error);
  }
@@ -66,7 +69,7 @@ exports.handler=async (event,getStore)=>{
  if(event.httpMethod!=='POST')return resp(405,{error:'Método no permitido'});if(!pinOk(event))return resp(401,{error:'PIN incorrecto'});
  try{
  const b=JSON.parse(event.body||'{}');const store=getStore({name:'sf-compras-v1',consistency:'strong'});
- if(b.accion==='estado')return resp(200,{...publicState(await store.get('estado',{type:'json'})||initial()),version:'3.8.6'});
+ if(b.accion==='estado')return resp(200,{...publicState(await store.get('estado',{type:'json'})||initial()),version:'3.8.8'});
  if(b.accion==='detalle'){
   const s=normalizarHistorial(await store.get('estado',{type:'json'})||initial());
   const id=String(b.id||'');
@@ -105,7 +108,7 @@ exports.handler=async (event,getStore)=>{
   if(!real&&!sim)return resp(404,{error:'Compra no encontrada'});
   const r=real?s.compras[id]:s.pruebas[id];
   if(r.fechaRegistro!==b.fechaRegistro||r.estado!==b.estado)return resp(409,{error:'El registro cambió. Actualiza el historial antes de eliminar.'});
-  if(!['Solo prueba','Pendiente','Revisar envío','Confirmada manualmente'].includes(r.estado)||r.httpStatus===201||r.enviadaEn&&r.estado!=='Revisar envío')return resp(409,{error:'No se puede eliminar una compra confirmada en Toteat'});
+  if(!['Solo prueba','Pendiente','Revisar envío','Confirmada manualmente'].includes(r.estado)||r.httpStatus===201||r.enviadaEn&&!['Revisar envío','Confirmada manualmente'].includes(r.estado))return resp(409,{error:'No se puede eliminar una compra confirmada en Toteat'});
   // Una pendiente puede haber sido intentada antes y resuelta como inexistente.
   if(real&&b.noExiste!==true)return resp(400,{error:'Confirma que la factura no existe en Toteat antes de eliminar'});
   s.eliminaciones=[...(s.eliminaciones||[]),{id,folio:r.folio,rut:r.rut,estado:r.estado,fechaRegistro:r.fechaRegistro,eliminadaEn:new Date().toISOString(),operador,noExiste:real?true:null}];
