@@ -85,7 +85,7 @@ const estadoUI=require('node:vm').runInNewContext(html.match(/function cpHistory
 assert.equal(estadoUI({prueba:true,estado:'Enviada',httpStatus:201}),'Solo prueba');
 assert.equal(estadoUI({estado:'Enviada',httpStatus:200}),'Revisar envío');
 assert.equal(estadoUI({estado:'Enviada',httpStatus:201}),'Enviada');
-assert.equal(estadoUI({estado:'Confirmada en Toteat'}),'Confirmada en Toteat');
+assert.equal(estadoUI({estado:'Confirmada en Toteat'}),'Confirmada manualmente');
 const {decision,clave,validar}=require('../netlify/lib/flujo-compras');
 assert.equal(decision(false,undefined),'ahora');
 assert.equal(decision(true,false),'ahora');
@@ -135,7 +135,7 @@ async function pruebasServidor(){
  const no201=await registrar(6,{incluida:false,conteoFin:r.conteo.fin},'pm');assert.equal(no201.status,502);assert.equal(no201.registro.httpStatus,200);assert.match(no201.error,/HTTP 200/);assert.match(no201.error,/Unidad inválida/);assert.ok(!no201.error.includes('"test"')); 
  let historial=(await api('estado')).historial;assert.equal(historial.find(x=>x.folio==='6').estado,'Revisar envío');assert.equal(historial.find(x=>x.folio==='6').httpStatus,200);
  assert.equal(historial.find(x=>x.folio==='4').httpStatus,201);
- process.env.APP_ADMIN_PIN='admin-test';const confirmado=await api('resolver-envio',{id:clave(invoice(6)),existe:true,adminPin:'admin-test'});assert.equal(confirmado.historial.find(x=>x.folio==='6').estado,'Confirmada en Toteat');
+ process.env.APP_ADMIN_PIN='admin-test';const confirmado=await api('resolver-envio',{id:clave(invoice(6)),existe:true,adminPin:'admin-test'});assert.equal(confirmado.historial.find(x=>x.folio==='6').estado,'Confirmada manualmente');
  const anterior=storage.get('estado');delete anterior.compras[clave(invoice(1))].httpStatus;storage.set('estado',anterior);
  assert.equal((await api('estado')).historial.find(x=>x.folio==='1').estado,'Revisar envío');
  // Eliminación administrada, sin llamadas a Toteat ni cambios en inventario.
@@ -147,7 +147,9 @@ async function pruebasServidor(){
  assert.equal((await api('detalle',{id:clave(invoice(40))})).status,404);
  assert.equal((await registrar(40,{prueba:true,incluida:false,conteoFin:r.conteo.fin},'pm')).registro.estado,'Solo prueba');
  assert.equal((await borrar(4,{noExiste:true})).status,409);
- assert.equal((await borrar(6,{noExiste:true})).status,409);
+ assert.equal((await borrar(6)).status,400);
+ assert.equal((await borrar(6,{noExiste:true})).status,200);
+ assert.equal((await api('detalle',{id:clave(invoice(6))})).status,404);
  assert.equal((await borrar(5)).status,400);
  assert.equal((await borrar(5,{noExiste:true})).status,200);
  assert.equal((await api('detalle',{id:clave(invoice(5))})).status,404);
@@ -155,7 +157,7 @@ async function pruebasServidor(){
  assert.equal((await borrar(70)).status,400);
  assert.equal((await borrar(70,{noExiste:true})).status,200);
  assert.equal(calls.length,beforeDelete);
- assert.equal(storage.get('estado').eliminaciones.length,3);
+ assert.equal(storage.get('estado').eliminaciones.length,4);
  assert.equal((await api('estado')).conteo.fin,r.conteo.fin);
  console.log('OK: eliminación de prueba, pendiente y envío no confirmado; PIN, registro obsoleto, protección de confirmadas, nueva simulación y cero llamadas externas.');
  console.log('OK: 13 unidades UN, factores intactos, jarabe L, simulación global/manual/histórica, HTTP 200 no enviado, HTTP 201 enviado y etiquetas UI.');
