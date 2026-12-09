@@ -87,11 +87,11 @@ edit=clon(facturas[1]);const extra=edit.lineas.shift();assert.equal(validar(edit
 assert.equal(clave({...facturas[0],proveedor_rut:'96517310-2',numero_factura:'02148843'}),clave(facturas[0]));
 async function pruebasServidor(){
  const Module=require('node:module'),load=Module._load;const storage=new Map();const store={async get(k){return storage.has(k)?clon(storage.get(k)):null},async setJSON(k,v,o){if(o?.onlyIfNew&&storage.has(k))return {modified:false};storage.set(k,clon(v));return {modified:true}},async delete(k){storage.delete(k)}};
- Module._load=function(id,...rest){if(id==='@netlify/blobs')return {getStore:()=>store,connectLambda:()=>{}};return load.call(this,id,...rest)};
- const handler=require('../netlify/functions/enviar-toteat').handler;Module._load=load;
+ Module._load=function(id,...rest){if(id==='@netlify/blobs')return {getStore:({consistency})=>{assert.equal(consistency,'strong');return store}};return load.call(this,id,...rest)};
+ const handler=(await import('../netlify/functions/enviar-toteat.mjs')).default;Module._load=load;
  Object.assign(process.env,{APP_PIN:'123456',MODO_PRUEBA:'false',TOTEAT_XIR:'test',TOTEAT_XIL:'test',TOTEAT_XIU:'test',TOTEAT_TOKEN:'test'});
  const calls=[];let fail=false;const originalFetch=global.fetch;global.fetch=async(url,opts)=>{calls.push({time:Date.now(),payload:JSON.parse(opts.body)});if(fail)throw Error('simulado');return {ok:true,status:200}};
- async function api(accion,b={},turno='am',pin='123456'){const r=await handler({httpMethod:'POST',headers:{'x-app-pin':pin},body:JSON.stringify({accion,turno,operador:'Cajera test',...b})});return {status:r.statusCode,...JSON.parse(r.body)}}
+ async function api(accion,b={},turno='am',pin='123456'){const r=await handler(new Request('https://test.invalid/.netlify/functions/enviar-toteat',{method:'POST',headers:{'x-app-pin':pin},body:JSON.stringify({accion,turno,operador:'Cajera test',...b})}));return {status:r.status,...await r.json()}}
  const invoice=(n)=>({...clon(facturas[1]),numero_factura:String(n)});
  const registrar=(n,b={},turno='am')=>api('registrar',{extraido:invoice(n),prueba:false,...b},turno);
  try{
