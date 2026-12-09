@@ -1,13 +1,11 @@
 [build]
-  publish = "public"
   command = "npm run build"
+  publish = "public"
+  functions = "netlify/functions"
 
 [build.environment]
   NODE_VERSION = "22"
 
 [functions]
-  directory = "netlify/functions"
   node_bundler = "esbuild"
-
-[functions."enviar-toteat"]
   external_node_modules = ["@netlify/blobs"]
