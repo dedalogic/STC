@@ -8,3 +8,6 @@
 [functions]
   directory = "netlify/functions"
   node_bundler = "esbuild"
+
+[functions."enviar-toteat"]
+  external_node_modules = ["@netlify/blobs"]
