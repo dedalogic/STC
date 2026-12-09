@@ -40,12 +40,18 @@ exports.handler = async (event) => {
       }),
     });
     const j = await r.json();
-    if (!r.ok) return resp(502, { error: 'No se pudo leer la factura (' + r.status + ')' });
+    if (!r.ok) {
+      const tipoError = String(j.error?.type || 'unknown_error').slice(0, 80);
+      const detalle = String(j.error?.message || 'Sin detalle').replace(/sk-ant-[A-Za-z0-9_-]+/g, '[oculto]').slice(0, 400);
+      console.error('Claude HTTP', r.status, tipoError, detalle, 'request-id:', r.headers.get('request-id') || '');
+      return resp(502, { error: 'Claude HTTP ' + r.status + ' (' + tipoError + '). Revisa los logs de leer-factura.' });
+    }
     const uso = (j.content || []).find((c) => c.type === 'tool_use');
     if (!uso) return resp(502, { error: 'La lectura no devolvió datos' });
     const extraido = uso.input;
     return resp(200, { extraido, analisis: procesar(extraido) });
   } catch (e) {
+    console.error('Error leer-factura:', e.name, String(e.message).slice(0, 250));
     return resp(500, { error: 'Error al leer la factura' });
   }
 };
