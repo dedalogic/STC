@@ -86,6 +86,9 @@ assert.equal(estadoUI({prueba:true,estado:'Enviada',httpStatus:201}),'Solo prueb
 assert.equal(estadoUI({estado:'Enviada',httpStatus:200}),'Revisar envío');
 assert.equal(estadoUI({estado:'Enviada',httpStatus:201}),'Enviada');
 assert.equal(estadoUI({estado:'Confirmada en Toteat'}),'Confirmada manualmente');
+const puedeBorrarUI=require('node:vm').runInNewContext(html.match(/function cpCanDelete\(r\)\{[^\n]+\}/)[0]+';cpCanDelete',{cpHistoryStatus:estadoUI});
+assert.equal(puedeBorrarUI({estado:'Confirmada en Toteat',enviadaEn:'antigua'}),true);
+assert.equal(puedeBorrarUI({estado:'Confirmada manualmente',enviadaEn:'antigua',httpStatus:201}),false);
 const {decision,clave,validar}=require('../netlify/lib/flujo-compras');
 assert.equal(decision(false,undefined),'ahora');
 assert.equal(decision(true,false),'ahora');
@@ -103,7 +106,7 @@ async function pruebasServidor(){
  const getStore=({consistency})=>{assert.equal(consistency,'strong');return store};
  const handler=async request=>{const r=await core.handler({httpMethod:request.method,headers:Object.fromEntries(request.headers.entries()),body:await request.text()},getStore);return new Response(r.body,{status:r.statusCode,headers:r.headers})};
  Object.assign(process.env,{APP_PIN:'123456',MODO_PRUEBA:'false',TOTEAT_XIR:'test',TOTEAT_XIL:'test',TOTEAT_XIU:'test',TOTEAT_TOKEN:'test'});
- const calls=[];let fail=false,httpStatus=201;const originalFetch=global.fetch;global.fetch=async(url,opts)=>{calls.push({time:Date.now(),payload:JSON.parse(opts.body)});if(fail)throw Error('simulado');return {ok:httpStatus>=200&&httpStatus<300,status:httpStatus,text:async()=>'{"message":"Unidad inválida","token":"test"}'}};
+ const calls=[];let fail=false,httpStatus=201;const originalFetch=global.fetch;global.fetch=async(url,opts)=>{calls.push({time:Date.now(),payload:JSON.parse(opts.body)});if(fail)throw Error('simulado');return {ok:httpStatus>=200&&httpStatus<300,status:httpStatus,headers:new Headers({'content-type':'text/html'}),redirected:true,url:'https://api.toteat.com/mw/or/1.0/purchasemovements?xapitoken=test',text:async()=>'{"message":"Unidad inválida","token":"test"}'}};
  async function api(accion,b={},turno='am',pin='123456'){const r=await handler(new Request('https://test.invalid/.netlify/functions/enviar-toteat',{method:'POST',headers:{'x-app-pin':pin},body:JSON.stringify({accion,turno,operador:'Cajera test',...b})}));return {status:r.status,...await r.json()}}
  const invoice=(n)=>({...clon(facturas[1]),numero_factura:String(n)});
  const registrar=(n,b={},turno='am')=>api('registrar',{extraido:invoice(n),prueba:false,...b},turno);
@@ -132,7 +135,7 @@ async function pruebasServidor(){
  assert.ok(calls.every((c,i)=>!i||c.time-calls[i-1].time>=1000));
  fail=true;const failed=await registrar(5,{incluida:false,conteoFin:r.conteo.fin},'pm');assert.equal(failed.status,502);assert.equal(failed.registro.estado,'Revisar envío');assert.match(failed.error,/Sin respuesta HTTP/);assert.equal((await registrar(5,{incluida:false,conteoFin:r.conteo.fin},'pm')).status,409);assert.equal((await api('estado')).historial.find(x=>x.folio==='5').estado,'Revisar envío');
  fail=false;httpStatus=200;
- const no201=await registrar(6,{incluida:false,conteoFin:r.conteo.fin},'pm');assert.equal(no201.status,502);assert.equal(no201.registro.httpStatus,200);assert.match(no201.error,/HTTP 200/);assert.match(no201.error,/Unidad inválida/);assert.ok(!no201.error.includes('"test"')); 
+ const no201=await registrar(6,{incluida:false,conteoFin:r.conteo.fin},'pm');assert.equal(no201.status,502);assert.equal(no201.registro.httpStatus,200);assert.match(no201.error,/HTTP 200/);assert.match(no201.error,/Unidad inválida/);assert.match(no201.error,/Content-Type: text\/html/);assert.match(no201.error,/Redirigida: sí/);assert.ok(!no201.error.includes('xapitoken'));assert.ok(!no201.error.includes('"test"')); 
  let historial=(await api('estado')).historial;assert.equal(historial.find(x=>x.folio==='6').estado,'Revisar envío');assert.equal(historial.find(x=>x.folio==='6').httpStatus,200);
  assert.equal(historial.find(x=>x.folio==='4').httpStatus,201);
  process.env.APP_ADMIN_PIN='admin-test';const confirmado=await api('resolver-envio',{id:clave(invoice(6)),existe:true,adminPin:'admin-test'});assert.equal(confirmado.historial.find(x=>x.folio==='6').estado,'Confirmada manualmente');
@@ -147,6 +150,7 @@ async function pruebasServidor(){
  assert.equal((await api('detalle',{id:clave(invoice(40))})).status,404);
  assert.equal((await registrar(40,{prueba:true,incluida:false,conteoFin:r.conteo.fin},'pm')).registro.estado,'Solo prueba');
  assert.equal((await borrar(4,{noExiste:true})).status,409);
+ const legacy=storage.get('estado');legacy.compras[clave(invoice(6))].estado='Confirmada en Toteat';legacy.compras[clave(invoice(6))].enviadaEn='antigua';storage.set('estado',legacy);
  assert.equal((await borrar(6)).status,400);
  assert.equal((await borrar(6,{noExiste:true})).status,200);
  assert.equal((await api('detalle',{id:clave(invoice(6))})).status,404);
