@@ -19,22 +19,22 @@ const PROVEEDORES = {
     productos: {
       '2551': { ignorar: 'Gas CO2: aún sin ingrediente en Toteat' },
       // Latas 350 ml (caja x6)
-      '0161': { id: '0161', unidad: 'CAN', factor: 6, nombre: 'Coca Cola Original 350 ml' },
-      '0381': { id: '0381', unidad: 'CAN', factor: 6, nombre: 'Coca Cola Zero 350 ml' },
-      '4272': { id: '4272', unidad: 'CAN', factor: 6, nombre: 'Fanta Zero 350 ml' },
-      '0781': { id: '0781', unidad: 'CAN', factor: 6, nombre: 'Sprite Normal 350 ml' },
-      '0692': { id: '0692', unidad: 'CAN', factor: 6, nombre: 'Sprite Zero 350 ml' },
+      '0161': { id: '0161', unidad: 'UN', factor: 6, nombre: 'Coca Cola Original 350 ml' },
+      '0381': { id: '0381', unidad: 'UN', factor: 6, nombre: 'Coca Cola Zero 350 ml' },
+      '4272': { id: '4272', unidad: 'UN', factor: 6, nombre: 'Fanta Zero 350 ml' },
+      '0781': { id: '0781', unidad: 'UN', factor: 6, nombre: 'Sprite Normal 350 ml' },
+      '0692': { id: '0692', unidad: 'UN', factor: 6, nombre: 'Sprite Zero 350 ml' },
       // Minis 220 ml (caja x6)
-      '0253': { id: '0253', unidad: 'CAN', factor: 6, nombre: 'Coca Cola Mini' },
-      '0255': { id: '0255', unidad: 'CAN', factor: 6, nombre: 'Coca Cola Zero Mini' },
-      '0918': { id: '0918', unidad: 'CAN', factor: 6, nombre: 'Fanta Mini' },
-      '0704': { id: '0704', unidad: 'CAN', factor: 6, nombre: 'Sprite Mini' },
+      '0253': { id: '0253', unidad: 'UN', factor: 6, nombre: 'Coca Cola Mini' },
+      '0255': { id: '0255', unidad: 'UN', factor: 6, nombre: 'Coca Cola Zero Mini' },
+      '0918': { id: '0918', unidad: 'UN', factor: 6, nombre: 'Fanta Mini' },
+      '0704': { id: '0704', unidad: 'UN', factor: 6, nombre: 'Sprite Mini' },
       // Jugos 300 ml (caja x6)
-      '1312': { id: '1312', unidad: 'CAN', factor: 6, nombre: 'Jugo Durazno' },
-      '1411': { id: '1411', unidad: 'CAN', factor: 6, nombre: 'Jugo Piña' },
+      '1312': { id: '1312', unidad: 'UN', factor: 6, nombre: 'Jugo Durazno' },
+      '1411': { id: '1411', unidad: 'UN', factor: 6, nombre: 'Jugo Piña' },
       // Aguas 330 ml (caja x12)
-      '2115': { id: '2115', unidad: 'BOT', factor: 12, nombre: 'Agua sin Gas' },
-      '2215': { id: '2215', unidad: 'BOT', factor: 12, nombre: 'Agua con Gas' },
+      '2115': { id: '2115', unidad: 'UN', factor: 12, nombre: 'Agua sin Gas' },
+      '2215': { id: '2215', unidad: 'UN', factor: 12, nombre: 'Agua con Gas' },
     },
   },
 };

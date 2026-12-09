@@ -9,11 +9,23 @@ async function locked(store,fn){
  const token=crypto.randomUUID();
  const claim=await store.setJSON('lock',{token,desde:new Date().toISOString()},{onlyIfNew:true});
  if(!claim.modified)return resp(409,{error:'Otra cajera está procesando una operación. Reintenta. Si persiste, avisa a administración.'});
- try{const s=await store.get('estado',{type:'json'})||initial();const save=()=>store.setJSON('estado',s);return await fn(s,save)}finally{await store.delete('lock')}
+ try{const s=await store.get('estado',{type:'json'})||initial();normalizarHistorial(s);const save=()=>store.setJSON('estado',s);return await fn(s,save)}finally{await store.delete('lock')}
 }
 function adminOk(b){const a=Buffer.from(process.env.APP_ADMIN_PIN||'');const v=Buffer.from(String(b.adminPin||''));return a.length>0&&a.length===v.length&&crypto.timingSafeEqual(a,v)}
 function guardarConteo(s,c){s.conteo=c;s.conteos=[...(s.conteos||[]),c];}
-function publicState(s){return {conteo:s.conteo,initialized:!!s.initialized,modoPrueba:process.env.MODO_PRUEBA!=='false',historial:[...Object.values(s.compras),...Object.values(s.pruebas).filter(r=>!s.compras[r.id])].map(({payload,detalle,...r})=>r).sort((a,b)=>b.fechaRegistro.localeCompare(a.fechaRegistro)),catalogo:catalogo()}}
+// Las simulaciones se identifican por su almacén, no por el modo actual.
+function normalizarHistorial(s){
+ for(const r of Object.values(s.pruebas)){r.prueba=true;r.estado='Solo prueba';delete r.httpStatus;delete r.enviadaEn;delete r.error;}
+ for(const r of Object.values(s.compras)){
+  r.prueba=false;
+  if(r.estado==='Enviada'&&r.httpStatus!==201){
+   if(r.resueltoEn){r.estado='Confirmada en Toteat';}
+   else{r.estado='Revisar envío';r.error='Registro anterior sin HTTP 201 verificable; confirmar en Toteat antes de repetir';}
+  }
+ }
+ return s;
+}
+function publicState(s){normalizarHistorial(s);return {conteo:s.conteo,initialized:!!s.initialized,modoPrueba:process.env.MODO_PRUEBA!=='false',historial:[...Object.values(s.compras),...Object.values(s.pruebas).filter(r=>!s.compras[r.id])].map(({payload,detalle,...r})=>r).sort((a,b)=>b.fechaRegistro.localeCompare(a.fechaRegistro)),catalogo:catalogo()}}
 async function enviar(s,save,r){
  if(process.env.MODO_PRUEBA!=='false')throw Error('Modo prueba activo: pendiente real conservada');
  const {TOTEAT_XIR:xir,TOTEAT_XIL:xil,TOTEAT_XIU:xiu,TOTEAT_TOKEN:xapitoken}=process.env;
@@ -25,7 +37,8 @@ async function enviar(s,save,r){
  const base=(process.env.TOTEAT_BASE||'https://api.toteat.com/mw/or/1.0').replace(/\/$/,'');
  const res=await fetch(base+'/purchasemovements?'+q,{method:'POST',headers:{'content-type':'application/json; charset=utf-8'},body:JSON.stringify(r.payload),signal:AbortSignal.timeout(12000)});
  s.ultimoEnvio=Date.now();
- if(!res.ok){r.error='Toteat respondió HTTP '+res.status+'; verificar en Toteat';await save();throw Error(r.error)}
+ r.httpStatus=res.status;
+ if(res.status!==201){r.error='Toteat respondió HTTP '+res.status+'; verificar en Toteat';await save();throw Error(r.error)}
  r.estado='Enviada';r.enviadaEn=new Date().toISOString();delete r.error;await save();
  }catch(e){s.ultimoEnvio=Date.now();try{await save()}catch{}throw Error('Resultado no confirmado. No se reintentará automáticamente. Revisar factura en Toteat.')}
 }
@@ -35,7 +48,7 @@ exports.handler=async (event,getStore)=>{
  const b=JSON.parse(event.body||'{}');const store=getStore({name:'sf-compras-v1',consistency:'strong'});
  if(b.accion==='estado')return resp(200,publicState(await store.get('estado',{type:'json'})||initial()));
  if(b.accion==='detalle'){
-  const s=await store.get('estado',{type:'json'})||initial();
+  const s=normalizarHistorial(await store.get('estado',{type:'json'})||initial());
   const id=String(b.id||'');
   const r=Object.hasOwn(s.compras,id)?s.compras[id]:Object.hasOwn(s.pruebas,id)?s.pruebas[id]:null;
   if(!r)return resp(404,{error:'Compra no encontrada'});
@@ -68,7 +81,7 @@ exports.handler=async (event,getStore)=>{
  }
  if(b.accion==='resolver-envio'||b.accion==='resolver-conteo'){
   if(!adminOk(b))return resp(403,{error:'PIN de administración incorrecto o no configurado'});
-  if(b.accion==='resolver-envio'){const r=s.compras[b.id];if(!r||r.estado!=='Revisar envío'||typeof b.existe!=='boolean')return resp(400,{error:'No hay un envío por resolver'});r.resueltoEn=new Date().toISOString();r.resueltoPor=operador;r.estado=b.existe?'Enviada':'Pendiente';if(b.existe)r.enviadaEn=r.resueltoEn;else delete r.enviadaEn;delete r.error;await save();return resp(200,publicState(s))}
+  if(b.accion==='resolver-envio'){const r=s.compras[b.id];if(!r||r.estado!=='Revisar envío'||typeof b.existe!=='boolean')return resp(400,{error:'No hay un envío por resolver'});r.resueltoEn=new Date().toISOString();r.resueltoPor=operador;r.estado=b.existe?'Confirmada en Toteat':'Pendiente';delete r.enviadaEn;if(!b.existe)delete r.httpStatus;delete r.error;await save();return resp(200,publicState(s))}
   if(s.conteo?.fase!=='en curso'||b.confirmado!==true)return resp(400,{error:'Confirma primero el conteo manual en Toteat'});
   guardarConteo(s,{...s.conteo,fecha:hoy,sesion,fase:'completo',fin:new Date().toISOString(),operador,confirmacionAdmin:true});delete s.conteoAnterior;await save();return resp(200,publicState(s));
  }
@@ -85,9 +98,9 @@ exports.handler=async (event,getStore)=>{
  if(d==='preguntar')return resp(409,{error:'Confirma si la mercadería ya estaba contada hoy',preguntar:true});
  // La respuesta se refiere al conteo visto por la cajera, no a uno posterior.
  if(contado&&b.conteoFin!==s.conteo.fin)return resp(409,{error:'El conteo cambió. Revisa nuevamente.',preguntar:true});
- const r={id,folio:a.payload.invoice_number,proveedor:a.proveedor.nombre,rut:a.proveedor.rut,fechaFactura:a.payload.emission_date,fechaRegistro:new Date().toISOString(),sesion,operador,totalFactura:Number(b.extraido.totales.total),totalIngresado:a.resumen.total,estado:prueba?'Solo prueba':'Pendiente',decision:d,payload:a.payload,detalle:{nombres:Object.fromEntries(a.enviar.map(x=>[x.provider_product_id,x.nombre])),excluidas:a.ignoradas.length}};bucket[id]=r;await save();
+ const r={id,folio:a.payload.invoice_number,proveedor:a.proveedor.nombre,rut:a.proveedor.rut,fechaFactura:a.payload.emission_date,fechaRegistro:new Date().toISOString(),sesion,operador,totalFactura:Number(b.extraido.totales.total),totalIngresado:a.resumen.total,prueba,estado:prueba?'Solo prueba':'Pendiente',decision:d,payload:a.payload,detalle:{nombres:Object.fromEntries(a.enviar.map(x=>[x.provider_product_id,x.nombre])),excluidas:a.ignoradas.length}};bucket[id]=r;await save();
  if(!prueba&&d==='ahora')await enviar(s,save,r);
- return resp(200,{...publicState(s),registro:{id,estado:r.estado,decision:r.decision}});
+ return resp(200,{...publicState(s),registro:{id,prueba:r.prueba,httpStatus:r.httpStatus,estado:r.estado,decision:r.decision}});
  });
  }catch(e){return resp(500,{error:String(e.message||'Error de operación').slice(0,300)})}
 };
