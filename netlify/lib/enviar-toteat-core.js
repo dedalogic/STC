@@ -20,7 +20,7 @@ function normalizarHistorial(s){
   r.prueba=false;
   if(r.estado==='Enviada'&&r.httpStatus!==201){
    if(r.resueltoEn){r.estado='Confirmada en Toteat';}
-   else{r.estado='Revisar envío';r.error='Registro anterior sin HTTP 201 verificable; confirmar en Toteat antes de repetir';}
+   else{delete r.httpStatus;r.estado='Revisar envío';r.error='Registro anterior sin HTTP 201 verificable; confirmar en Toteat antes de repetir';}
   }
  }
  return s;
@@ -40,12 +40,13 @@ async function enviar(s,save,r){
  if(!xir||!xil||!xiu||!xapitoken)throw Error('Faltan credenciales de Toteat');
  const q=new URLSearchParams({xir,xil,xiu,xapitoken});
  await pause(Math.max(0,1100-(Date.now()-s.ultimoEnvio)));
- r.estado='Revisar envío';r.error='Envío iniciado; verificar en Toteat antes de repetir';s.ultimoEnvio=Date.now();await save();
+ delete r.httpStatus;r.estado='Revisar envío';r.error='Envío iniciado; verificar en Toteat antes de repetir';s.ultimoEnvio=Date.now();await save();
  try{
  const base=(process.env.TOTEAT_BASE||'https://api.toteat.com/mw/or/1.0').replace(/\/$/,'');
+ console.info('[Compras 3.8.5] POST purchasemovements | folio '+r.folio);
  const res=await fetch(base+'/purchasemovements?'+q,{method:'POST',headers:{'content-type':'application/json; charset=utf-8'},body:JSON.stringify(r.payload),signal:AbortSignal.timeout(12000)});
  s.ultimoEnvio=Date.now();
- r.httpStatus=res.status;
+ r.httpStatus=res.status;console.info('[Compras 3.8.5] folio '+r.folio+' | HTTP '+res.status);
  if(res.status!==201){
   let body='';try{body=limpiarRespuesta(await res.text())}catch{body='Respuesta no legible'}
   r.error='Toteat HTTP '+res.status+': '+(body||'Respuesta sin contenido');
@@ -64,7 +65,7 @@ exports.handler=async (event,getStore)=>{
  if(event.httpMethod!=='POST')return resp(405,{error:'Método no permitido'});if(!pinOk(event))return resp(401,{error:'PIN incorrecto'});
  try{
  const b=JSON.parse(event.body||'{}');const store=getStore({name:'sf-compras-v1',consistency:'strong'});
- if(b.accion==='estado')return resp(200,publicState(await store.get('estado',{type:'json'})||initial()));
+ if(b.accion==='estado')return resp(200,{...publicState(await store.get('estado',{type:'json'})||initial()),version:'3.8.5'});
  if(b.accion==='detalle'){
   const s=normalizarHistorial(await store.get('estado',{type:'json'})||initial());
   const id=String(b.id||'');
@@ -130,8 +131,8 @@ exports.handler=async (event,getStore)=>{
  // La respuesta se refiere al conteo visto por la cajera, no a uno posterior.
  if(contado&&b.conteoFin!==s.conteo.fin)return resp(409,{error:'El conteo cambió. Revisa nuevamente.',preguntar:true});
  const r={id,folio:a.payload.invoice_number,proveedor:a.proveedor.nombre,rut:a.proveedor.rut,fechaFactura:a.payload.emission_date,fechaRegistro:new Date().toISOString(),sesion,operador,totalFactura:Number(b.extraido.totales.total),totalIngresado:a.resumen.total,prueba,estado:prueba?'Solo prueba':'Pendiente',decision:d,payload:a.payload,detalle:{nombres:Object.fromEntries(a.enviar.map(x=>[x.provider_product_id,x.nombre])),excluidas:a.ignoradas.length}};bucket[id]=r;await save();
- if(!prueba&&d==='ahora')await enviar(s,save,r);
- return resp(200,{...publicState(s),registro:{id,prueba:r.prueba,httpStatus:r.httpStatus,estado:r.estado,decision:r.decision}});
+ if(!prueba&&d==='ahora'){try{await enviar(s,save,r)}catch(e){if(r.estado!=='Revisar envío')throw e;return resp(502,{...publicState(s),error:r.error||'Envío no confirmado',registro:{id,prueba:r.prueba,httpStatus:r.httpStatus,estado:r.estado,decision:r.decision,error:r.error}})}}
+ return resp(200,{...publicState(s),registro:{id,prueba:r.prueba,httpStatus:r.httpStatus,estado:r.estado,decision:r.decision,error:r.error}});
  });
  }catch(e){return resp(500,{error:String(e.message||'Error de operación').slice(0,950)})}
 };
