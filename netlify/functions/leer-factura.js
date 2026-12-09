@@ -15,7 +15,16 @@ exports.handler = async (event) => {
   } catch (e) {
     return resp(400, { error: 'Solicitud inválida' });
   }
-  const { data, media_type: tipo } = body;
+  let { data, media_type: tipo } = body;
+  if (typeof data === 'string') {
+    // Si llega como data URL ("data:image/jpeg;base64,..."), quitar el encabezado
+    const m = data.match(/^data:([^;]+);base64,/);
+    if (m) {
+      if (!tipo) tipo = m[1];
+      data = data.slice(m[0].length);
+    }
+    data = data.replace(/\s/g, '');
+  }
   if (!data || !TIPOS.includes(tipo)) return resp(400, { error: 'Archivo no válido' });
 
   const archivo =
@@ -41,17 +50,15 @@ exports.handler = async (event) => {
     });
     const j = await r.json();
     if (!r.ok) {
-      const tipoError = String(j.error?.type || 'unknown_error').slice(0, 80);
-      const detalle = String(j.error?.message || 'Sin detalle').replace(/sk-ant-[A-Za-z0-9_-]+/g, '[oculto]').slice(0, 400);
-      console.error('Claude HTTP', r.status, tipoError, detalle, 'request-id:', r.headers.get('request-id') || '');
-      return resp(502, { error: 'Claude HTTP ' + r.status + ' (' + tipoError + '). Revisa los logs de leer-factura.' });
+      const msg = (j && j.error && j.error.message) || 'sin detalle';
+      console.error('Claude HTTP ' + r.status + ': ' + msg + ' | tipo=' + tipo + ' | base64=' + data.length + ' | modelo=' + (process.env.MODELO || 'claude-sonnet-5-5'));
+      return resp(502, { error: 'Claude ' + r.status + ': ' + msg });
     }
     const uso = (j.content || []).find((c) => c.type === 'tool_use');
     if (!uso) return resp(502, { error: 'La lectura no devolvió datos' });
     const extraido = uso.input;
     return resp(200, { extraido, analisis: procesar(extraido) });
   } catch (e) {
-    console.error('Error leer-factura:', e.name, String(e.message).slice(0, 250));
     return resp(500, { error: 'Error al leer la factura' });
   }
 };
