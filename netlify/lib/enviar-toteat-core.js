@@ -79,6 +79,19 @@ exports.handler=async (event,getStore)=>{
   if(b.confirmado!==true)return resp(400,{error:'Confirma el conteo manual en Toteat'});
   guardarConteo(s,{...s.conteo,fase:'completo',fin:new Date().toISOString(),operador});delete s.conteoAnterior;await save();return resp(200,publicState(s));
  }
+ if(b.accion==='eliminar-compra'){
+  if(!adminOk(b))return resp(403,{error:'PIN de administración incorrecto o no configurado'});
+  const id=String(b.id||'');const real=Object.hasOwn(s.compras,id);const sim=Object.hasOwn(s.pruebas,id);
+  if(!real&&!sim)return resp(404,{error:'Compra no encontrada'});
+  const r=real?s.compras[id]:s.pruebas[id];
+  if(r.fechaRegistro!==b.fechaRegistro||r.estado!==b.estado)return resp(409,{error:'El registro cambió. Actualiza el historial antes de eliminar.'});
+  if(!['Solo prueba','Pendiente','Revisar envío'].includes(r.estado)||r.httpStatus===201||r.enviadaEn)return resp(409,{error:'No se puede eliminar una compra confirmada en Toteat'});
+  // Una pendiente puede haber sido intentada antes y resuelta como inexistente.
+  if(real&&b.noExiste!==true)return resp(400,{error:'Confirma que la factura no existe en Toteat antes de eliminar'});
+  s.eliminaciones=[...(s.eliminaciones||[]),{id,folio:r.folio,rut:r.rut,estado:r.estado,fechaRegistro:r.fechaRegistro,eliminadaEn:new Date().toISOString(),operador,noExiste:real?true:null}];
+  if(real)delete s.compras[id];if(sim)delete s.pruebas[id];
+  await save();return resp(200,publicState(s));
+ }
  if(b.accion==='resolver-envio'||b.accion==='resolver-conteo'){
   if(!adminOk(b))return resp(403,{error:'PIN de administración incorrecto o no configurado'});
   if(b.accion==='resolver-envio'){const r=s.compras[b.id];if(!r||r.estado!=='Revisar envío'||typeof b.existe!=='boolean')return resp(400,{error:'No hay un envío por resolver'});r.resueltoEn=new Date().toISOString();r.resueltoPor=operador;r.estado=b.existe?'Confirmada en Toteat':'Pendiente';delete r.enviadaEn;if(!b.existe)delete r.httpStatus;delete r.error;await save();return resp(200,publicState(s))}
