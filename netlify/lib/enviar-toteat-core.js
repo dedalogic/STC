@@ -26,6 +26,14 @@ function normalizarHistorial(s){
  return s;
 }
 function publicState(s){normalizarHistorial(s);return {conteo:s.conteo,initialized:!!s.initialized,modoPrueba:process.env.MODO_PRUEBA!=='false',historial:[...Object.values(s.compras),...Object.values(s.pruebas).filter(r=>!s.compras[r.id])].map(({payload,detalle,...r})=>r).sort((a,b)=>b.fechaRegistro.localeCompare(a.fechaRegistro)),catalogo:catalogo()}}
+// Diagnóstico limitado: no registrar URL, cabeceras ni credenciales.
+function limpiarRespuesta(value){
+ let text=String(value||'');
+ for(const k of ['TOTEAT_TOKEN','TOTEAT_XIR','TOTEAT_XIL','TOTEAT_XIU','APP_PIN','APP_ADMIN_PIN','ANTHROPIC_API_KEY']){
+  const v=process.env[k];if(v){for(const x of new Set([v,encodeURIComponent(v),new URLSearchParams({v}).toString().slice(2)])){if(x)text=text.split(x).join('[oculto]')}}
+ }
+ return text.replace(/https?:\/\/[^\s"<>]+/gi,'[URL oculta]').replace(/\bBearer\s+[^\s",;]+/gi,'Bearer [oculto]').replace(/[\r\n\t]+/g,' ').slice(0,700);
+}
 async function enviar(s,save,r){
  if(process.env.MODO_PRUEBA!=='false')throw Error('Modo prueba activo: pendiente real conservada');
  const {TOTEAT_XIR:xir,TOTEAT_XIL:xil,TOTEAT_XIU:xiu,TOTEAT_TOKEN:xapitoken}=process.env;
@@ -38,9 +46,19 @@ async function enviar(s,save,r){
  const res=await fetch(base+'/purchasemovements?'+q,{method:'POST',headers:{'content-type':'application/json; charset=utf-8'},body:JSON.stringify(r.payload),signal:AbortSignal.timeout(12000)});
  s.ultimoEnvio=Date.now();
  r.httpStatus=res.status;
- if(res.status!==201){r.error='Toteat respondió HTTP '+res.status+'; verificar en Toteat';await save();throw Error(r.error)}
+ if(res.status!==201){
+  let body='';try{body=limpiarRespuesta(await res.text())}catch{body='Respuesta no legible'}
+  r.error='Toteat HTTP '+res.status+': '+(body||'Respuesta sin contenido');
+  console.warn('[Toteat] folio '+r.folio+' | '+r.error);
+  await save();throw Error(r.error);
+ }
  r.estado='Enviada';r.enviadaEn=new Date().toISOString();delete r.error;await save();
- }catch(e){s.ultimoEnvio=Date.now();try{await save()}catch{}throw Error('Resultado no confirmado. No se reintentará automáticamente. Revisar factura en Toteat.')}
+ }catch(e){
+ s.ultimoEnvio=Date.now();
+ if(!r.httpStatus){r.error='Sin respuesta HTTP de Toteat: '+limpiarRespuesta(e.name==='TimeoutError'?'Tiempo de espera agotado':e.message);console.warn('[Toteat] folio '+r.folio+' | '+r.error)}
+ try{await save()}catch{}
+ throw Error(r.error+' | No reintentar; verificar en Toteat.');
+ }
 }
 exports.handler=async (event,getStore)=>{
  if(event.httpMethod!=='POST')return resp(405,{error:'Método no permitido'});if(!pinOk(event))return resp(401,{error:'PIN incorrecto'});
@@ -115,5 +133,5 @@ exports.handler=async (event,getStore)=>{
  if(!prueba&&d==='ahora')await enviar(s,save,r);
  return resp(200,{...publicState(s),registro:{id,prueba:r.prueba,httpStatus:r.httpStatus,estado:r.estado,decision:r.decision}});
  });
- }catch(e){return resp(500,{error:String(e.message||'Error de operación').slice(0,300)})}
+ }catch(e){return resp(500,{error:String(e.message||'Error de operación').slice(0,950)})}
 };
