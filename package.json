@@ -1,0 +1,12 @@
+{
+  "name": "street-flags-caja",
+  "version": "3.7.0",
+  "private": true,
+  "scripts": {
+    "test": "node test/prueba.js",
+    "build": "npm test && node scripts/publicar.js"
+  },
+  "dependencies": {
+    "@netlify/blobs": "10.7.13"
+  }
+}
