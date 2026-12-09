@@ -44,8 +44,8 @@ exports.handler = async (event) => {
         model: process.env.MODELO || 'claude-sonnet-5-5',
         max_tokens: 3000,
         tools: [ESQUEMA],
-        tool_choice: { type: 'tool', name: ESQUEMA.name },
-        messages: [{ role: 'user', content: [archivo, { type: 'text', text: PROMPT }] }],
+        tool_choice: { type: 'auto' },
+        messages: [{ role: 'user', content: [archivo, { type: 'text', text: PROMPT + '\n\nEntrega el resultado SOLO llamando a la herramienta ' + ESQUEMA.name + '. No escribas texto adicional.' }] }],
       }),
     });
     const j = await r.json();
