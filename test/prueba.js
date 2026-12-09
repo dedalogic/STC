@@ -130,9 +130,9 @@ async function pruebasServidor(){
  assert.equal((await api('detalle',{id:clave(invoice(40))})).registro.estado,'Solo prueba');
  process.env.MODO_PRUEBA='false';const dupe=await Promise.all([registrar(4,{incluida:false,conteoFin:r.conteo.fin},'pm'),registrar(4,{incluida:false,conteoFin:r.conteo.fin},'pm')]);assert.equal(dupe.filter(x=>x.registro?.estado==='Enviada').length,1);assert.equal(calls.length,4);
  assert.ok(calls.every((c,i)=>!i||c.time-calls[i-1].time>=1000));
- fail=true;const failed=await registrar(5,{incluida:false,conteoFin:r.conteo.fin},'pm');assert.equal(failed.status,500);assert.match(failed.error,/Sin respuesta HTTP/);assert.equal((await registrar(5,{incluida:false,conteoFin:r.conteo.fin},'pm')).status,409);assert.equal((await api('estado')).historial.find(x=>x.folio==='5').estado,'Revisar envío');
+ fail=true;const failed=await registrar(5,{incluida:false,conteoFin:r.conteo.fin},'pm');assert.equal(failed.status,502);assert.equal(failed.registro.estado,'Revisar envío');assert.match(failed.error,/Sin respuesta HTTP/);assert.equal((await registrar(5,{incluida:false,conteoFin:r.conteo.fin},'pm')).status,409);assert.equal((await api('estado')).historial.find(x=>x.folio==='5').estado,'Revisar envío');
  fail=false;httpStatus=200;
- const no201=await registrar(6,{incluida:false,conteoFin:r.conteo.fin},'pm');assert.equal(no201.status,500);assert.match(no201.error,/HTTP 200/);assert.match(no201.error,/Unidad inválida/);assert.ok(!no201.error.includes('"test"')); 
+ const no201=await registrar(6,{incluida:false,conteoFin:r.conteo.fin},'pm');assert.equal(no201.status,502);assert.equal(no201.registro.httpStatus,200);assert.match(no201.error,/HTTP 200/);assert.match(no201.error,/Unidad inválida/);assert.ok(!no201.error.includes('"test"')); 
  let historial=(await api('estado')).historial;assert.equal(historial.find(x=>x.folio==='6').estado,'Revisar envío');assert.equal(historial.find(x=>x.folio==='6').httpStatus,200);
  assert.equal(historial.find(x=>x.folio==='4').httpStatus,201);
  process.env.APP_ADMIN_PIN='admin-test';const confirmado=await api('resolver-envio',{id:clave(invoice(6)),existe:true,adminPin:'admin-test'});assert.equal(confirmado.historial.find(x=>x.folio==='6').estado,'Confirmada en Toteat');
